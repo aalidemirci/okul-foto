@@ -381,7 +381,7 @@ def jpeg(foto: np.ndarray, kalite: int = 95) -> bytes:
     return b.getvalue()
 
 
-def dosyadan(yol: str | Path) -> np.ndarray:
+def dosyadan(yol: str | Path | io.BytesIO) -> np.ndarray:
     """Telefonda çekilmiş fotoğrafı, yönünü düzelterek açar."""
     with Image.open(yol) as r:
         r = ImageOps.exif_transpose(r).convert("RGB")

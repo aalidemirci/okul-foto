@@ -1,2 +1,2 @@
 """Okul Foto: e-Okul ölçülerinde öğrenci fotoğrafı çekimi (çevrimdışı)."""
-SURUM = "0.1.0"
+SURUM = "0.2.0"

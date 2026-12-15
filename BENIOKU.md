@@ -15,6 +15,22 @@ kullanmaz; liste ve fotoğraflar yalnız seçtiğiniz klasörde durur.
 Uyarılar çekimi engellemez; karar sizindir. “Dosyadan al” telefonla çekilmiş fotoğrafı (JPEG)
 aynı işlemden geçirir.
 
+## Telefonla çekim
+
+1. Telefonu ve bilgisayarı **aynı ağa** bağlayın, **Telefon bağla** düğmesine basıp karekodu
+   telefonun kamerasıyla okutun. Uygulama kurulmaz.
+2. Telefonda sıradaki öğrenci görünür. **Fotoğraf çek** telefonun kendi kamerasını açar;
+   beyaz arka planlı sonuç telefona gelir, **Onayla, sıradaki** kaydeder ve ilerler.
+   Gelmeyen öğrenci **Atla** ile geçilir. Aynı işlemler bilgisayardan da yapılabilir.
+
+Sayfa açılmazsa: Windows güvenlik duvarında Okul Foto'ya izin verin (kurum bilgisayarında
+yönetici gerekebilir); pencerede başka adres varsa onu deneyin; okul ağı cihazları birbirinden
+ayırıyorsa telefonun kişisel erişim noktasına bilgisayarı bağlayın.
+
+Fotoğraf yalnız yerel ağdan geçer, internete çıkmaz; ancak şifrelenmez. Herkese açık ağ
+kullanmayın. Telefona öğrencinin numarası, adı ve soyadının baş harfi gider; tarayıcıyla çekilen
+fotoğraf bazı telefonlarda galeriye de kaydedilebilir, iş bitince galeriyi denetleyip silin.
+
 ## İyi sonuç için
 
 Düz, açık renkli bir duvar; öğrenci duvardan bir adım önde; ışık karşıdan; kamera göz hizasında.

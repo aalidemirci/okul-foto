@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import os
 
+import cv2
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QSizePolicy,
-                               QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSizePolicy,
+                               QVBoxLayout, QWidget)
 
 from .depo import bulut_uyarisi
 from .goruntu import EOKUL, Analiz
@@ -220,6 +221,66 @@ class AyarPenceresi(QDialog):
                              "kurum dışına çıkar.", "Yine de kullan"):
             return
         self.klasor.setText(os.path.normpath(y))
+
+
+def karekod(metin: str, kenar: int = 300) -> QPixmap:
+    """OpenCV'nin kendi üretecidir; ek paket gerekmez."""
+    m = cv2.QRCodeEncoder.create().encode(metin)
+    m = cv2.copyMakeBorder(m[1:-1, 1:-1] if m[0].min() == m[1].min() == 255 else m,
+                           4, 4, 4, 4, cv2.BORDER_CONSTANT, value=255)
+    kat = max(1, kenar // m.shape[0])
+    m = cv2.resize(m, None, fx=kat, fy=kat, interpolation=cv2.INTER_NEAREST)
+    return QPixmap.fromImage(qresim(cv2.cvtColor(m, cv2.COLOR_GRAY2BGR)))
+
+
+class TelefonPenceresi(QDialog):
+    """Karekod; pencere kapansa da bağlantı sürer, yalnız “Bağlantıyı kes” bitirir."""
+    adres_degisti = Signal(str)
+    kesildi = Signal()
+
+    def __init__(self, ust, adresler: list[str]) -> None:
+        super().__init__(ust)
+        self.setWindowTitle("Telefonla çekim")
+        d = QVBoxLayout(self)
+        d.setContentsMargins(24, 20, 24, 20)
+        d.setSpacing(10)
+        d.addWidget(QLabel("Telefonun kamerasıyla karekodu okutun"))
+        self.kod = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        d.addWidget(self.kod)
+        self.url = QLabel(objectName="soluk", alignment=Qt.AlignmentFlag.AlignCenter)
+        self.url.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        d.addWidget(self.url)
+        self.durum = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        d.addWidget(self.durum)
+        self.adres = QComboBox()
+        self.adres.addItems(adresler)
+        self.adres.activated.connect(lambda _: self.adres_degisti.emit(self.adres.currentText()))
+        if len(adresler) > 1:
+            s = QHBoxLayout()
+            s.addWidget(QLabel("Sayfa açılmıyorsa başka adres deneyin"))
+            s.addWidget(self.adres, 1)
+            d.addLayout(s)
+        not_ = QLabel("Telefon ve bilgisayar aynı ağda olmalıdır. Windows güvenlik duvarı "
+                      "sorarsa Okul Foto'ya izin verin. Fotoğraf yalnız yerel ağdan geçer ama "
+                      "şifrelenmez; herkese açık ağ kullanmayın.", objectName="soluk", wordWrap=True)
+        not_.setFixedWidth(380)
+        d.addWidget(not_)
+        kes, kapat = QPushButton("Bağlantıyı kes"), QPushButton("Kapat", objectName="ana")
+        kes.clicked.connect(lambda: (self.kesildi.emit(), self.reject()))
+        kapat.clicked.connect(self.accept)
+        s = QHBoxLayout()
+        s.addWidget(kes)
+        s.addStretch(1)
+        s.addWidget(kapat)
+        d.addLayout(s)
+
+    def goster(self, url: str) -> None:
+        self.kod.setPixmap(karekod(url))
+        self.url.setText(url)
+
+    def bagli(self, evet: bool) -> None:
+        self.durum.setText("Telefon bağlandı" if evet else "Telefon bekleniyor…")
+        self.durum.setStyleSheet(f"font-weight: 600; color: {TAMAM if evet else SOLUK};")
 
 
 class ElleEkle(QDialog):

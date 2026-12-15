@@ -1,12 +1,13 @@
 """Ana pencere: solda öğrenci listesi, sağda çekim ve önizleme."""
 from __future__ import annotations
 
+import io
 import json
 import os
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -15,13 +16,15 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
 
 from . import SURUM
 from .bilesenler import (DIKKAT, STIL, TAMAM, AyarPenceresi, CanliGoruntu, ElleEkle, Onizleme,
-                         bildir, qresim, sor)
+                         TelefonPenceresi, bildir, qresim, sor)
 from .depo import Depo
 from .goruntu import EOKUL, Analiz, ArkaPlan, Ayar, Cekim, YuzDenetimi, dosyadan, jpeg
 from .kamera import Kamera, kameralar
 from .liste import ListeHatasi, Ogrenci, buyuk, oku, sube_sirasi
+from .telefon import TelefonHatasi, TelefonSunucusu, adresler
 
 VERI = Qt.ItemDataRole.UserRole
+KAMERASIZ = "Webcam kullanma"
 
 
 def ayar_dosyasi() -> Path:
@@ -44,10 +47,15 @@ class Pencere(QMainWindow):
         self.kamera: Kamera | None = None
         self.cekim: Cekim | None = None
         self._cekilen: Ogrenci | None = None
+        self._cekim_no = 0          # telefon eski bir önizlemeyi onaylayamasın
+        self.telefon: TelefonSunucusu | None = None
+        self.telefon_penceresi: TelefonPenceresi | None = None
         self._cekim_uyari: list[str] = []
         self.kadraj = Ayar()
         self._kur()
         self._subeleri_doldur()
+        self._saat = QTimer(self, interval=1000)
+        self._saat.timeout.connect(self._telefon_gostergesi)
         if kamera_ac:
             self._kameralari_bul()
 
@@ -135,10 +143,12 @@ class Pencere(QMainWindow):
         self.kamera_sec.activated.connect(lambda _: self._kamera_baslat())
         self.dosya_dugme = self._dugme("Dosyadan al…", self.dosyadan_al,
                                        ipucu="Telefonla çekilmiş fotoğrafı bu öğrenci için kullan")
+        self.telefon_dugme = self._dugme("Telefon bağla…", self.telefon_bagla)
         self.cek_dugme = self._dugme("Fotoğraf çek (Boşluk)", self.cek, ana=True)
         d.addLayout(self._satir(self.kamera_sec,
-                                self._dugme("Kameraları yenile", self._kameralari_bul),
-                                self.dosya_dugme, None, self.cek_dugme))
+                                self._dugme("Yenile", self._kameralari_bul,
+                                            ipucu="Takılı kameraları yeniden ara"),
+                                self.telefon_dugme, self.dosya_dugme, None, self.cek_dugme))
         return w
 
     def _onizleme_sayfasi(self) -> QWidget:
@@ -257,6 +267,7 @@ class Pencere(QMainWindow):
                              "indirip “Öğrenci listesi aktar” ile seçin.")
         self.cek_dugme.setEnabled(o is not None)
         self.dosya_dugme.setEnabled(o is not None)
+        self._telefona_yaz()
 
     def liste_aktar(self) -> None:
         y, _ = QFileDialog.getOpenFileName(self, "Öğrenci listesi", "", "Excel (*.xls *.xlsx)")
@@ -298,11 +309,12 @@ class Pencere(QMainWindow):
         self.kamera_sec.clear()
         for ad, dizin in bulunan:
             self.kamera_sec.addItem(ad, dizin)
+        self.kamera_sec.addItem(KAMERASIZ, None)
+        self.kamera_sec.setCurrentIndex(max(0, self.kamera_sec.findText(self.ayar["kamera"])))
         if bulunan:
-            self.kamera_sec.setCurrentIndex(max(0, self.kamera_sec.findText(self.ayar["kamera"])))
             self._kamera_baslat()
         else:
-            self.canli.bildir("Kamera bulunamadı. Kamerayı takıp “Kameraları yenile”ye basın.")
+            self.canli.bildir("Webcam bulunamadı. Takıp “Yenile”ye basın ya da telefon bağlayın.")
 
     def _kamera_durdur(self) -> None:
         if self.kamera:
@@ -313,6 +325,9 @@ class Pencere(QMainWindow):
         self._kamera_durdur()
         self.ayar["kamera"] = self.kamera_sec.currentText()
         self._ayar_yaz()
+        if self.kamera_sec.currentData() is None:
+            self.canli.bildir("Webcam kapalı. Telefonla ya da dosyadan çekim yapın.")
+            return
         self.canli.bildir("Kamera açılıyor…")
         self.kamera = Kamera(self.kamera_sec.currentData(), self.denetim, self)
         self.kamera.kare_geldi.connect(self._kare)
@@ -341,16 +356,21 @@ class Pencere(QMainWindow):
                                            "Fotoğraf (*.jpg *.jpeg *.png *.bmp *.webp)")
         if not y:
             return
+        hata = self._dosyayi_isle(y)
+        if hata:
+            bildir(self, "Fotoğraf kullanılamadı", hata)
+
+    def _dosyayi_isle(self, kaynak: str | io.BytesIO) -> str | None:
+        """Başarılıysa None, değilse kullanıcıya gösterilecek ileti."""
         try:
-            kare = dosyadan(y)
+            kare = dosyadan(kaynak)
         except Exception:
-            bildir(self, "Açılamadı", "Fotoğraf dosyası açılamadı ya da bozuk.")
-            return
+            return "Fotoğraf açılamadı ya da bozuk."
         a = self.denetim.analiz(kare, canli=False)
         if a.yuz is None:
-            bildir(self, "Yüz bulunamadı", "Bu fotoğrafta yüz bulunamadı.")
-            return
+            return "Bu fotoğrafta yüz bulunamadı."
         self.isle(kare, a)
+        return None
 
     def isle(self, kare: np.ndarray, a: Analiz) -> None:
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
@@ -359,12 +379,14 @@ class Pencere(QMainWindow):
         finally:
             QApplication.restoreOverrideCursor()
         self._cekilen = self.secili()
+        self._cekim_no += 1
         self._cekim_uyari = a.cekim_uyarilari()
         self.sil.setChecked(False)
         self.geri.setChecked(False)
         self._firca_boyutu()
         self._sifirla()
         self.yigin.setCurrentIndex(1)
+        self._telefona_yaz()
 
     def _sifirla(self) -> None:
         for ad, k in self.surgu.items():
@@ -414,27 +436,125 @@ class Pencere(QMainWindow):
         self.cekim = None
         self.onizleme.resim = None
         self.yigin.setCurrentIndex(0)
+        self._telefona_yaz()
 
     def onayla(self) -> None:
         if not self.cekim or self.yigin.currentIndex() != 1:
             return
+        hata = self._kaydet()
+        if hata:
+            bildir(self, "Kaydedilemedi", hata, QMessageBox.Icon.Critical)
+
+    def _kaydet(self) -> str | None:
         o = self._cekilen
         try:
             self.depo.kaydet(
                 o, jpeg(self.cekim.foto(self.kadraj, EOKUL[1])),
                 jpeg(self.cekim.foto(self.kadraj)) if self.ayar["buyuk"] else None)
         except OSError as h:
-            bildir(self, "Kaydedilemedi", f"Fotoğraf kaydedilemedi:\n{h}",
-                   QMessageBox.Icon.Critical)
-            return
+            return f"Fotoğraf kaydedilemedi:\n{h}"
         self.yeniden()
         self._listele(self._siradaki(o))
+        return None
 
     def _siradaki(self, o: Ogrenci) -> Ogrenci:
         """Ekrandaki sırayla, o'dan sonraki ilk çekilmemiş öğrenci; yoksa kendisi."""
         sira = [self.liste.item(i).data(VERI) for i in range(self.liste.count())]
         i = sira.index(o) if o in sira else -1
         return next((x for x in sira[i + 1:] + sira[:max(i, 0)] if not self.depo.cekildi(x)), o)
+
+    # ------------------------------------------------------------ telefon
+    def telefon_bagla(self) -> None:
+        if self.telefon_penceresi is None:
+            liste = adresler()
+            if not liste:
+                bildir(self, "Ağ bulunamadı", "Bu bilgisayar bir ağa bağlı değil. Bilgisayarı ve "
+                       "telefonu aynı ağa bağlayıp yeniden deneyin.")
+                return
+            if not self._telefon_baslat(liste[0]):
+                return
+            p = self.telefon_penceresi = TelefonPenceresi(self, liste)
+            p.adres_degisti.connect(self._telefon_baslat)
+            p.kesildi.connect(self.telefon_kes)
+            p.goster(self.telefon.url)
+        self._telefon_gostergesi()
+        self.telefon_penceresi.show()
+        self.telefon_penceresi.raise_()
+
+    def _telefon_baslat(self, adres: str) -> bool:
+        if self.telefon:
+            self.telefon.kapat()
+            self.telefon = None
+        try:
+            self.telefon = TelefonSunucusu(adres, self._telefon_istegi, self)
+        except OSError as h:
+            bildir(self, "Bağlantı kurulamadı", f"{adres} adresi kullanılamadı:\n{h}")
+            return False
+        self._telefona_yaz()
+        self._saat.start()
+        if self.telefon_penceresi:
+            self.telefon_penceresi.goster(self.telefon.url)
+        return True
+
+    def telefon_kes(self) -> None:
+        self._saat.stop()
+        if self.telefon:
+            self.telefon.kapat()
+        self.telefon = self.telefon_penceresi = None
+        self._telefon_gostergesi()
+
+    def _telefon_gostergesi(self) -> None:
+        bagli = bool(self.telefon and self.telefon.bagli)
+        self.telefon_dugme.setText("Telefon bağlı" if bagli else
+                                   "Telefon bekleniyor" if self.telefon else "Telefon bağla…")
+        self.telefon_dugme.setStyleSheet(f"color: {TAMAM}; font-weight: 600;" if bagli else "")
+        if self.telefon_penceresi:
+            self.telefon_penceresi.bagli(bagli)
+
+    def _telefona_yaz(self) -> None:
+        if not self.telefon:
+            return
+        o = self._cekilen if self.cekim else self.secili()
+        ogrenci = None
+        if o:
+            # Ağdan şifresiz geçtiği için soyadın yalnız baş harfi gider.
+            *ad, soyad = o.ad.split()
+            ogrenci = {"no": o.no, "ad": " ".join([*ad, soyad[0] + "."]) if ad else o.ad,
+                       "sube": o.sube, "cekildi": self.depo.cekildi(o)}
+        self.telefon.durum = {
+            "ogrenci": ogrenci, "cekim": self._cekim_no if self.cekim else 0,
+            "uyarilar": self._cekim_uyari + self.cekim.uyarilar(self.kadraj) if self.cekim else [],
+            "sayac": f"{self.ilerleme.value()} / {self.ilerleme.maximum()}"}
+
+    def _telefon_istegi(self, is_: str, veri: dict):
+        """Arayüz iş parçacığında çalışır; telefondaki bilgi eskimişse işlem yapılmaz."""
+        if is_ == "onizleme":
+            if not self.cekim:
+                raise TelefonHatasi("Önizleme kapanmış.")
+            return jpeg(self.cekim.foto(self.kadraj, 720), 90)
+        if QApplication.activeModalWidget():
+            raise TelefonHatasi("Bilgisayarda açık bir pencere var; önce onu kapatın.")
+        if is_ in ("onayla", "yeniden"):
+            if not self.cekim or veri["cekim"] != str(self._cekim_no):
+                raise TelefonHatasi("Bu çekim bilgisayarda kapatılmış ya da değişmiş.")
+            if is_ == "yeniden":
+                self.yeniden()
+                return None
+            hata = self._kaydet()
+        else:
+            if self.cekim:
+                raise TelefonHatasi("Bilgisayarda onay bekleyen bir çekim var.")
+            o = self.secili()
+            if o is None or veri["no"] != o.no:
+                raise TelefonHatasi("Bilgisayarda seçili öğrenci değişti. Ekrandaki ada bakıp "
+                                    "yeniden çekin.")
+            if is_ == "atla":
+                self._listele(self._siradaki(o))
+                return None
+            hata = self._dosyayi_isle(io.BytesIO(veri["govde"]))
+        if hata:
+            raise TelefonHatasi(hata)
+        return None
 
     # ------------------------------------------------------------ ayarlar
     def _klasor_ac(self) -> None:
@@ -468,6 +588,7 @@ class Pencere(QMainWindow):
             pass                    # ayar kaydı çekimi durdurmasın
 
     def closeEvent(self, e) -> None:
+        self.telefon_kes()
         self._kamera_durdur()
         super().closeEvent(e)
 
