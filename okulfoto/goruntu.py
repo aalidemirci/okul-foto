@@ -17,6 +17,9 @@ import numpy as np
 import onnxruntime as ort
 from PIL import Image, ImageOps
 
+# Windows derlemesi varsayılan olarak Windows tanılama kanalına olay yazar; kapatılır.
+ort.disable_telemetry_events()
+
 # e-Okul: 35 x 45 mm, 133 x 171 piksel, JPEG
 EOKUL = (133, 171)
 BUYUK_YUKSEKLIK = 1080      # yüksek çözünürlüklü nüshanın üst sınırı

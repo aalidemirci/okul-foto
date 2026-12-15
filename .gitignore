@@ -1,6 +1,7 @@
 .venv/
 build/
 dist/
+yayin/
 __pycache__/
 .pytest_cache/
 # Gerçek öğrenci verisi depoya girmez

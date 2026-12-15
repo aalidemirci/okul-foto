@@ -1,10 +1,11 @@
 # CLAUDE.md — Okul Foto
 
-Kullanım ve kurulum BENIOKU.md'de. Burada yalnız değişmezler vardır.
+Kullanım ve kurulum README.md'de. Burada yalnız değişmezler vardır.
 
 1. **Çevrimdışı:** internete istek, telemetri, çalışırken model indirme eklenmez. Tek ağ kodu
    `telefon.py`dir: yalnız kullanıcı "Telefon bağla" deyince, yalnız yerel ağ adresinde,
-   rastgele anahtarlı. Başka modüle ağ kodu girmez (testi vardır).
+   rastgele anahtarlı. ONNX Runtime'ın Windows tanılama olayları kapalı tutulur.
+   Başka modüle ağ kodu girmez (testi vardır).
 2. **Gerçek öğrenci verisi depoya girmez** (liste, fotoğraf, ekran görüntüsü). Testte uydurma ad
    ve kamu malı portre kullanılır.
 3. **Yüze rötuş yok:** yalnız arka plan, kadraj ve genel ışık değişir; testi vardır.

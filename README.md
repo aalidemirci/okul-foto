@@ -3,6 +3,19 @@
 e-Okul ölçülerinde (35 x 45 mm, 133 x 171 piksel, JPEG) öğrenci fotoğrafı çeker. İnternet
 kullanmaz; liste ve fotoğraflar yalnız seçtiğiniz klasörde durur.
 
+> **Beta.** Gerçek okul ortamında denenmesi sürüyor. Fotoğrafları e-Okul'a yüklemeden önce
+> gözle denetleyin.
+
+Program yüze rötuş yapmaz; yalnız arka planı, kadrajı ve genel ışığı değiştirir. e-Okul'a
+kendisi yükleme yapmaz, yüklenecek dosyaları hazırlar.
+
+## İndirme
+
+Windows 10/11 (64 bit) için [Releases](https://github.com/aalidemirci/okul-foto/releases)
+sayfasından `OkulFoto-…-windows-x64.zip` dosyasını indirin, bir klasöre çıkarın ve
+`OkulFoto.exe`yi çalıştırın. Kurulum gerekmez. Program imzalı değildir; Windows ilk açılışta
+uyarı gösterebilir. Dosyanın bozulmadığını `SHA256SUMS` ile denetleyebilirsiniz.
+
 ## Kullanım
 
 1. e-Okul'dan **Sınıf Listesi** raporunu (OOG01001R020) Excel olarak indirin, programda
@@ -54,3 +67,12 @@ Dosya adlarında Türkçe harfler, yükleme ekranlarında sorun çıkmasın diye
     .venv\Scripts\python -m pytest testler
     .venv\Scripts\pyinstaller OkulFoto.spec --noconfirm
     dist\OkulFoto\OkulFoto.exe --sina         (çıkış kodu 0 olmalı)
+
+## Lisans
+
+[PolyForm Noncommercial 1.0.0](LICENSE): ticari olmayan kullanım serbesttir. Üçüncü taraf
+bileşenler ve lisansları [NOTICE.md](NOTICE.md) dosyasındadır.
+
+Hata bildirirken öğrenci adı, listesi ya da fotoğrafı **paylaşmayın**.
+
+Okul Foto bağımsız bir projedir; Millî Eğitim Bakanlığı ya da e-Okul ile bağlantısı yoktur.
