@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import os
+import re
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QPointF, QRectF, QRegularExpression, QSize, Qt, Signal
+from PySide6.QtGui import (QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap,
+                           QRegularExpressionValidator)
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSizePolicy,
                                QVBoxLayout, QWidget)
@@ -284,22 +286,38 @@ class TelefonPenceresi(QDialog):
 
 
 class ElleEkle(QDialog):
-    def __init__(self, ust, kayitli: set[str]) -> None:
+    """Listede olmayan öğrenci: nakil, yeni kayıt ya da liste beklenmeden çekim."""
+
+    def __init__(self, ust, kayitli: set[str], subeler: list[str], sube: str | None) -> None:
         super().__init__(ust)
         self._kayitli = kayitli
         self.setWindowTitle("Öğrenci ekle")
+        self.setMinimumWidth(380)
         f = QFormLayout(self)
-        self.no, self.ad, self.sube = QLineEdit(), QLineEdit(), QLineEdit()
-        self.sube.setPlaceholderText("9/A")
+        self.no, self.ad = QLineEdit(), QLineEdit()
+        self.no.setValidator(QRegularExpressionValidator(QRegularExpression(r"\d{1,8}")))
+        self.sube = QComboBox(editable=True)
+        self.sube.addItems(subeler)
+        self.sube.setCurrentText(sube or "")
+        self.sube.lineEdit().setPlaceholderText("9/A")
         f.addRow("Okul no", self.no)
         f.addRow("Adı soyadı", self.ad)
         f.addRow("Şube", self.sube)
+        f.addRow(QLabel("Liste yeniden aktarılınca elle eklenenler korunur; aynı numara yeni "
+                        "listede varsa listedeki kayıt geçerli olur.", objectName="soluk",
+                        wordWrap=True))
         f.addRow(_dugmeler(self, "Ekle", self._tamam))
+
+    def _sube(self) -> str | None:
+        m = re.fullmatch(r"(\d{1,2})\W*([^\W\d_]{1,3})", self.sube.currentText().strip())
+        return f"{m[1]}/{buyuk(m[2])}" if m else None
 
     def _tamam(self) -> None:
         no = self.no.text().strip()
-        if not no.isdecimal() or not self.ad.text().strip() or not self.sube.text().strip():
-            bildir(self, "Eksik bilgi", "Okul no (yalnız rakam), ad soyad ve şube girin.")
+        if not no or len(self.ad.text().split()) < 2:
+            bildir(self, "Eksik bilgi", "Okul numarasını ve öğrencinin adını soyadını girin.")
+        elif self._sube() is None:
+            bildir(self, "Şube anlaşılmadı", "Şubeyi “9/A” biçiminde yazın.")
         elif no in self._kayitli:
             bildir(self, "Numara kayıtlı", f"{no} numaralı öğrenci listede var.")
         else:
@@ -307,4 +325,4 @@ class ElleEkle(QDialog):
 
     def ogrenci(self) -> Ogrenci:
         return Ogrenci(self.no.text().strip(), buyuk(" ".join(self.ad.text().split())),
-                       buyuk(self.sube.text().strip()).replace("-", "/"))
+                       self._sube(), elle=True)

@@ -25,6 +25,15 @@ uyarı gösterebilir. Dosyanın bozulmadığını `SHA256SUMS` ile denetleyebili
 3. Önizlemede gerekiyorsa kadrajı, parlaklığı ya da kenarları düzeltin; **Enter** kaydeder ve
    sıradaki çekilmemiş öğrenciye geçer, **Esc** yeniden çeker.
 
+**Yalnız bazı öğrenciler çekilecekse** (gelmeyenler, yeniden çekilecekler) adlarının yanındaki
+kutuyu işaretleyip **Yalnız işaretliler**'i seçin; liste, sayaç ve sıradakine geçiş yalnız
+onlarla çalışır. Sağ tıklama menüsü görünenlerin hepsini işaretler ya da işaretleri kaldırır;
+işaretler program kapanınca da durur.
+
+Listede olmayan öğrenciyi (nakil, yeni kayıt) **Öğrenci ekle** ile ekleyin. Elle eklenenler
+listede ✎ ile görünür, liste yeniden aktarılınca korunur ve sağ tıklamayla çıkarılabilir
+(fotoğrafı silinmez).
+
 Uyarılar çekimi engellemez; karar sizindir. “Dosyadan al” telefonla çekilmiş fotoğrafı (JPEG)
 aynı işlemden geçirir.
 

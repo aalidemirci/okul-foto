@@ -3,7 +3,8 @@ import importlib.metadata as M
 import importlib.util
 from pathlib import Path
 
-veri = [("modeller/*.onnx", "modeller"), ("README.md", "."), ("NOTICE.md", "."), ("LICENSE", "."),
+veri = [("modeller/*.onnx", "modeller"), ("okulfoto/simge/*", "okulfoto/simge"),
+        ("README.md", "."), ("NOTICE.md", "."), ("LICENSE", "."),
         ("LICENSES/*.txt", "LICENSES")]
 # Dağıtılan kitaplıkların lisans metinleri pakete girer.
 for p in ("opencv-python-headless", "onnxruntime", "numpy", "pillow", "openpyxl", "et_xmlfile",
@@ -20,5 +21,6 @@ a = Analysis(["okul_foto.py"], datas=veri, excludes=["tkinter", "pytest"])
 # Video dosyası okunmuyor; kamera DirectShow/Media Foundation ile açılır.
 a.binaries = [b for b in a.binaries if "videoio_ffmpeg" not in b[0]]
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, exclude_binaries=True, name="OkulFoto", console=False)
+exe = EXE(pyz, a.scripts, exclude_binaries=True, name="OkulFoto", console=False,
+          icon="okulfoto/simge/simge.ico")
 COLLECT(exe, a.binaries, a.datas, name="OkulFoto")

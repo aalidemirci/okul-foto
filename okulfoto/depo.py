@@ -58,7 +58,24 @@ class Depo:
             pass
         except (ValueError, TypeError, OSError):
             pass                    # bozuk liste: kullanıcı yeniden aktarır, fotoğraflar durur
+        try:
+            self.isaretli: set[str] = set(json.loads((self.kok / "isaretli.json")
+                                                    .read_text("utf-8")))
+        except (OSError, ValueError, TypeError):
+            self.isaretli = set()
         self.tara()
+
+    def isaretle(self, numaralar, evet: bool) -> None:
+        """Çekilecek öğrenci seçimi; program kapanıp açılınca da durur."""
+        (self.isaretli.update if evet else self.isaretli.difference_update)(numaralar)
+        self._isaret_yaz()
+
+    def _isaret_yaz(self) -> None:
+        try:
+            _yaz(self.kok / "isaretli.json",
+                 json.dumps(sorted(self.isaretli, key=int)).encode("utf-8"))
+        except OSError:
+            pass                    # işaret kaydı çekimi durdurmasın
 
     def tara(self) -> None:
         """{dosya adı: [bulunduğu şube klasörleri]}"""
@@ -90,6 +107,10 @@ class Depo:
         _yaz(self.kok / "liste.json",
              json.dumps([asdict(o) for o in ogr], ensure_ascii=False, indent=1).encode("utf-8"))
         self.ogrenciler = list(ogr)
+        kalan = self.isaretli & {o.no for o in ogr}
+        if kalan != self.isaretli:
+            self.isaretli = kalan
+            self._isaret_yaz()
         tasinan = 0
         for o in ogr:
             eski = [k for k in self._var.get(dosya_adi(o), []) if k != sube_klasoru(o.sube)]

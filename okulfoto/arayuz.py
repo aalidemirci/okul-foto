@@ -7,11 +7,11 @@ import os
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPixmap, QShortcut
+from PySide6.QtCore import QEvent, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMainWindow, QMessageBox, QProgressBar, QPushButton, QSlider,
+                               QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSlider,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from . import SURUM
@@ -90,7 +90,8 @@ class Pencere(QMainWindow):
         s.setSpacing(8)
         s.addLayout(self._satir(
             self._dugme("Öğrenci listesi aktar…", self.liste_aktar), None,
-            self._dugme("Ekle", self.elle_ekle, ipucu="Listede olmayan öğrenciyi elle ekle")))
+            self._dugme("Öğrenci ekle…", self.elle_ekle,
+                        ipucu="Listede olmayan öğrenciyi elle ekle")))
         self.sube = QComboBox()
         self.sube.currentIndexChanged.connect(lambda _: self._listele())
         self.ara = QLineEdit(placeholderText="Numara ya da ad ara")
@@ -99,14 +100,25 @@ class Pencere(QMainWindow):
         self.eksik = QCheckBox("Yalnız çekilmeyenler")
         self.eksik.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.eksik.toggled.connect(lambda _: self._listele())
+        self.yalniz_isaretli = QCheckBox("Yalnız işaretliler")
+        self.yalniz_isaretli.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.yalniz_isaretli.setToolTip("Kutusu işaretli öğrencilerle çek; sıradaki öğrenciye "
+                                        "geçiş de yalnız onlarda dolaşır")
+        self.yalniz_isaretli.toggled.connect(lambda _: self._listele())
         self.liste = QListWidget()
+        self.liste.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+        self.liste.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.liste.customContextMenuRequested.connect(self._liste_menusu)
+        self.liste.itemChanged.connect(self._isaret_degisti)
+        self.liste.installEventFilter(self)     # Boşluk listede kutuyu değil çekimi tetiklesin
         self.liste.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.liste.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.liste.currentItemChanged.connect(lambda *_: self._secildi())
         self.sayac = QLabel(objectName="soluk")
         self.ilerleme = QProgressBar(textVisible=False)
-        for p in (self.sube, self.ara, self.eksik):
-            s.addWidget(p)
+        s.addWidget(self.sube)
+        s.addWidget(self.ara)
+        s.addLayout(self._satir(self.eksik, None, self.yalniz_isaretli))
         s.addWidget(self.liste, 1)
         s.addWidget(self.sayac)
         s.addWidget(self.ilerleme)
@@ -130,6 +142,13 @@ class Pencere(QMainWindow):
         for tus, is_ in (("Space", self.cek), ("Return", self.onayla), ("Enter", self.onayla),
                          ("Escape", self.yeniden), ("Ctrl+Z", self.geri_al)):
             QShortcut(QKeySequence(tus), self, activated=is_)
+
+    def eventFilter(self, nesne, olay) -> bool:
+        if (nesne is self.liste and olay.type() == QEvent.Type.KeyPress
+                and olay.key() == Qt.Key.Key_Space):
+            self.cek()
+            return True
+        return super().eventFilter(nesne, olay)
 
     def _cekim_sayfasi(self) -> QWidget:
         w = QWidget()
@@ -220,7 +239,9 @@ class Pencere(QMainWindow):
     def _listele(self, sec: Ogrenci | None = None) -> None:
         sec = sec or self.secili()
         sube, ara = self.sube.currentData(), buyuk(self.ara.text().strip())
-        kapsam = [o for o in self.depo.ogrenciler if sube is None or o.sube == sube]
+        isaretli = self.depo.isaretli
+        kapsam = [o for o in self.depo.ogrenciler if (sube is None or o.sube == sube)
+                  and (o.no in isaretli or not self.yalniz_isaretli.isChecked())]
         self.liste.blockSignals(True)
         self.liste.clear()
         for o in kapsam:
@@ -228,9 +249,13 @@ class Pencere(QMainWindow):
             if (cekildi and self.eksik.isChecked()) or (ara and ara not in f"{o.no} {buyuk(o.ad)}"):
                 continue
             m = QListWidgetItem(f"{'✓' if cekildi else '○'}  {o.no}  {o.ad}"
-                                + ("" if sube else f"  ({o.sube})"))
+                                + ("" if sube else f"  ({o.sube})") + ("  ✎" if o.elle else ""))
             m.setData(VERI, o)
-            m.setToolTip(f"{o.ad} · {o.sube} · {'çekildi' if cekildi else 'çekilmedi'}")
+            m.setFlags(m.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            m.setCheckState(Qt.CheckState.Checked if o.no in isaretli
+                            else Qt.CheckState.Unchecked)
+            m.setToolTip(f"{o.ad} · {o.sube} · {'çekildi' if cekildi else 'çekilmedi'}"
+                         + (" · elle eklendi" if o.elle else ""))
             if cekildi:
                 m.setForeground(QColor(TAMAM))
             self.liste.addItem(m)
@@ -240,7 +265,9 @@ class Pencere(QMainWindow):
             self.liste.setCurrentRow(0)
         self.liste.blockSignals(False)
         n = sum(map(self.depo.cekildi, kapsam))
-        self.sayac.setText(f"{n} / {len(kapsam)} öğrenci çekildi" if kapsam else "")
+        self.sayac.setText((f"{n} / {len(kapsam)} öğrenci çekildi" if kapsam else
+                            "İşaretli öğrenci yok" if self.yalniz_isaretli.isChecked() else "")
+                           + (f"  ·  {len(isaretli)} işaretli" if isaretli else ""))
         self.ilerleme.setRange(0, max(1, len(kapsam)))
         self.ilerleme.setValue(n)
         self._secildi()
@@ -260,7 +287,10 @@ class Pencere(QMainWindow):
                 if self.depo.cekildi(o) else ""))
         elif self.depo.ogrenciler:
             self.isim.setText("Öğrenci seçin")
-            self.alt.setText("")
+            self.alt.setText(
+                "Çekilecek öğrencilerin kutusunu işaretleyin ya da “Yalnız işaretliler”i "
+                "kaldırın." if self.yalniz_isaretli.isChecked() and not self.liste.count()
+                else "")
         else:
             self.isim.setText("Önce öğrenci listesini aktarın")
             self.alt.setText("e-Okul'daki Sınıf Listesi raporunu (OOG01001R020) Excel olarak "
@@ -276,31 +306,105 @@ class Pencere(QMainWindow):
         try:
             ogr = oku(y)
             subeler = len({o.sube for o in ogr})
+            nolar = {o.no for o in ogr}
+            elle = [o for o in self.depo.ogrenciler if o.elle and o.no not in nolar]
             if self.depo.ogrenciler and not sor(
                     self, "Listeyi yenile",
                     f"Yeni listede {len(ogr)} öğrenci, {subeler} şube var ve eldeki listenin "
                     "yerine geçecek. Çekilmiş fotoğraflar silinmez.", "Listeyi yenile"):
                 return
-            tasinan = self.depo.listeyi_kur(ogr)
+            tasinan = self.depo.listeyi_kur(self._sirala([*ogr, *elle]))
         except (ListeHatasi, OSError) as h:
             bildir(self, "Liste aktarılamadı", str(h))
             return
         self._subeleri_doldur()
         bildir(self, "Liste aktarıldı", f"{len(ogr)} öğrenci, {subeler} şube aktarıldı." + (
             f"\nŞubesi değişen {tasinan} öğrencinin fotoğrafı yeni klasörüne taşındı."
-            if tasinan else ""), QMessageBox.Icon.Information)
+            if tasinan else "") + (
+            f"\nElle eklenen {len(elle)} öğrenci listede kaldı." if elle else ""),
+            QMessageBox.Icon.Information)
+
+    @staticmethod
+    def _sirala(ogr: list[Ogrenci]) -> list[Ogrenci]:
+        return sorted(ogr, key=lambda o: (sube_sirasi(o.sube), int(o.no)))
 
     def elle_ekle(self) -> None:
-        d = ElleEkle(self, {o.no for o in self.depo.ogrenciler})
+        subeler = sorted({o.sube for o in self.depo.ogrenciler}, key=sube_sirasi)
+        d = ElleEkle(self, {o.no for o in self.depo.ogrenciler}, subeler, self.sube.currentData())
         if not d.exec():
             return
         o = d.ogrenci()
-        self.depo.listeyi_kur(sorted([*self.depo.ogrenciler, o],
-                                     key=lambda o: (sube_sirasi(o.sube), int(o.no))))
+        try:
+            self.depo.listeyi_kur(self._sirala([*self.depo.ogrenciler, o]))
+        except OSError as h:
+            bildir(self, "Eklenemedi", str(h))
+            return
+        if self.yalniz_isaretli.isChecked():
+            self.depo.isaretle([o.no], True)
         self.ara.clear()
+        self.eksik.setChecked(False)
         self._subeleri_doldur()
         self.sube.setCurrentIndex(self.sube.findData(o.sube))
         self._listele(o)
+
+    def _isaret_degisti(self, m: QListWidgetItem) -> None:
+        o = m.data(VERI)
+        evet = m.checkState() == Qt.CheckState.Checked
+        if o is None or (o.no in self.depo.isaretli) == evet:
+            return
+        # Birkaç satır seçiliyse kutuya tıklamak hepsine uygulanır.
+        secilen = [x.data(VERI).no for x in self.liste.selectedItems()]
+        self.depo.isaretle(secilen if o.no in secilen else [o.no], evet)
+        QTimer.singleShot(0, self._listele)     # sinyal içinde liste yeniden kurulmaz
+
+    def _liste_menusu(self, yer) -> None:
+        m = self.liste.itemAt(yer)
+        if m and not m.isSelected():
+            self.liste.setCurrentItem(m)
+        secilen = [x.data(VERI) for x in self.liste.selectedItems()]
+        gorunen = [self.liste.item(i).data(VERI) for i in range(self.liste.count())]
+        menu = QMenu(self)
+        if secilen:
+            n = f" ({len(secilen)})" if len(secilen) > 1 else ""
+            menu.addAction(f"İşaretle{n}",
+                           lambda: self._isaretle([o.no for o in secilen], True))
+            menu.addAction(f"İşareti kaldır{n}",
+                           lambda: self._isaretle([o.no for o in secilen], False))
+        if gorunen:
+            menu.addAction("Listede görünenlerin hepsini işaretle",
+                           lambda: self._isaretle([o.no for o in gorunen], True))
+        if self.depo.isaretli:
+            menu.addAction("Bütün işaretleri kaldır",
+                           lambda: self._isaretle(list(self.depo.isaretli), False))
+        elle = [o for o in secilen if o.elle]
+        if elle:
+            menu.addSeparator()
+            menu.addAction("Elle ekleneni listeden çıkar" + (f" ({len(elle)})" if len(elle) > 1
+                                                             else ""),
+                           lambda: self._elleyi_cikar(elle))
+        if not menu.isEmpty():
+            menu.exec(self.liste.viewport().mapToGlobal(yer))
+
+    def _isaretle(self, numaralar: list[str], evet: bool) -> None:
+        self.depo.isaretle(numaralar, evet)
+        self._listele()
+
+    def _elleyi_cikar(self, elle: list[Ogrenci]) -> None:
+        cekilen = sum(map(self.depo.cekildi, elle))
+        if not sor(self, "Listeden çıkar",
+                   ("Elle eklenen öğrenci listeden çıkarılacak." if len(elle) == 1 else
+                    f"Elle eklenen {len(elle)} öğrenci listeden çıkarılacak.")
+                   + (" Çekilmiş fotoğraf klasörde kalır, silinmez." if cekilen else ""),
+                   "Çıkar"):
+            return
+        nolar = {o.no for o in elle}
+        try:
+            self.depo.listeyi_kur([o for o in self.depo.ogrenciler if o not in elle])
+        except OSError as h:
+            bildir(self, "Çıkarılamadı", str(h))
+            return
+        self.depo.isaretle(nolar, False)
+        self._subeleri_doldur()
 
     # ------------------------------------------------------------ kamera
     def _kameralari_bul(self) -> None:
@@ -593,8 +697,19 @@ class Pencere(QMainWindow):
         super().closeEvent(e)
 
 
+SIMGE = Path(__file__).parent / "simge" / "simge.ico"
+
+
 def uygulama() -> QApplication:
+    if os.name == "nt":
+        # Görev çubuğu python.exe'nin simgesini değil programınkini göstersin.
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("OkulFoto")
+        except (AttributeError, OSError):
+            pass
     u = QApplication.instance() or QApplication([])
+    u.setWindowIcon(QIcon(str(SIMGE)))
     u.setStyle("Fusion")
     u.styleHints().setColorScheme(Qt.ColorScheme.Light)     # koyu Windows teması sızmasın
     u.setStyleSheet(STIL)

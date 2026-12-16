@@ -1,10 +1,15 @@
 """Telefonda açılan sayfa. Dış kaynak yüklemez; uygulama kurulmaz."""
+import base64
+from pathlib import Path
 
 SAYFA = r"""<!doctype html>
 <html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
 <title>Okul Foto</title>
+<link rel="icon" href="@SIMGE@">
+<link rel="apple-touch-icon" href="@SIMGE@">
+<meta name="theme-color" content="#1D5C8A">
 <style>
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -125,3 +130,7 @@ $("atla").onclick=()=>yolla("atla",null,d.ogrenci);
 yokla();
 </script></body></html>
 """
+
+# Simge sayfanın içinde gelir; ayrı istek ve anahtarsız adres gerekmez.
+_SIMGE = base64.b64encode((Path(__file__).parent / "simge" / "telefon.png").read_bytes())
+SAYFA = SAYFA.replace("@SIMGE@", "data:image/png;base64," + _SIMGE.decode("ascii"))

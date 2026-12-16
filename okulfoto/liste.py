@@ -16,6 +16,7 @@ class Ogrenci:
     no: str
     ad: str         # ad soyad, e-Okul'daki yazımıyla
     sube: str       # "9/A"
+    elle: bool = False      # listede yok, programda elle eklendi
 
 
 class ListeHatasi(ValueError):
